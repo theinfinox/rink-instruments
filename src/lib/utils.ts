@@ -36,3 +36,8 @@ export const getSafeUrl = (url: string | null | undefined): string => {
     return '#';
   }
 };
+
+/** Serializes JSON-LD safely for inline script tags by escaping `<`. */
+export const serializeJsonLd = (data: unknown): string => {
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+};

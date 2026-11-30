@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { create, insertMultiple, search as oramaSearch } from '@orama/orama';
 import { CDN_HOST } from '@/lib/utils';
 
-// Global cache for the Orama DB in a server environment
+// Global cache for the Orama DB in a server environment with 5-minute TTL
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let globalDb: any = null;
+let globalDbFetchedAt = 0;
+const SEARCH_INDEX_TTL_MS = 5 * 60 * 1000;
 
 async function getSearchIndex() {
-  if (globalDb) return globalDb;
+  if (globalDb && Date.now() - globalDbFetchedAt < SEARCH_INDEX_TTL_MS) {
+    return globalDb;
+  }
 
   try {
     const dataResponse = await fetch(`${CDN_HOST}/instrument.json`);
@@ -49,7 +53,7 @@ async function getSearchIndex() {
       };
     });
 
-    globalDb = await create({
+    const nextDb = await create({
       schema: {
         id: 'string',
         institution_id: 'string',
@@ -69,11 +73,13 @@ async function getSearchIndex() {
       },
     });
 
-    await insertMultiple(globalDb, safeData);
+    await insertMultiple(nextDb, safeData);
+    globalDb = nextDb;
+    globalDbFetchedAt = Date.now();
     return globalDb;
   } catch (error) {
     console.error("Failed to build server-side Orama index:", error);
-    return null;
+    return globalDb;
   }
 }
 

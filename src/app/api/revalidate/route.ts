@@ -5,7 +5,7 @@
 // revalidation for all key pages.
 //
 // Usage (from browser or cURL):
-//   GET /api/revalidate?secret=rink-refresh-2024
+//   GET /api/revalidate?secret=<REVALIDATE_SECRET>
 //
 // You can call this right after editing the Google Sheet to
 // see changes instantly without waiting 5 minutes.
@@ -13,6 +13,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
+import { clearDataFetcherCache } from '@/lib/dataFetcher';
 
 // Simple secret token to prevent accidental or malicious revalidation
 // Change this value if you want a different password
@@ -23,12 +24,15 @@ export async function GET(request: NextRequest) {
 
   if (secret !== REVALIDATE_SECRET) {
     return NextResponse.json(
-      { error: 'Invalid secret. Add ?secret=rink-refresh-2024 to the URL.' },
+      { error: 'Invalid secret.' },
       { status: 401 }
     );
   }
 
   try {
+    // 1. Clear in-memory CDN dataset caches
+    clearDataFetcherCache();
+
     // 2. Revalidate all key pages in Next.js ISR cache
     revalidatePath('/');
     revalidatePath('/instruments');

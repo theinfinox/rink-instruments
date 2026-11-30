@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { ArrowLeft, Building2, ExternalLink, ChevronRight, Microscope, MapPin, ShieldCheck, Layers } from 'lucide-react';
 import { fetchDataset } from '@/lib/dataFetcher';
+import { serializeJsonLd } from '@/lib/utils';
 import { Service } from '@/types/service';
 import SmartBack from '@/components/ui/SmartBack';
 import NativeShareButton from '@/components/ui/NativeShareButton';
@@ -77,7 +78,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     <div className="min-h-screen bg-[#F8FAFC]">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       {/* ── MOBILE STICKY BOTTOM CTA ───────────────────────── */}
       <div id="mobile-sticky-cta" className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,16px)+8px)] shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">

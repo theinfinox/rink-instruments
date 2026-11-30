@@ -3,6 +3,12 @@ export interface ExcludeRowCondition {
   equals: string;
 }
 
+export interface IncludeRowCondition {
+  column: string;
+  equals?: string;
+  in?: string[];
+}
+
 export interface SplitColumnConfig {
   column: string;
   delimiter: string;
@@ -24,6 +30,7 @@ export interface MergeSourceConfig {
   onlyIncludeMapped?: boolean;
   excludeColumns?: string[];
   excludeRowsWhere?: ExcludeRowCondition[];
+  includeRowsWhere?: IncludeRowCondition[];
   splitColumns?: SplitColumnConfig[];
   columnMapping?: Record<string, string>;
   defaults?: Record<string, string>;
@@ -39,6 +46,7 @@ export interface TabConfig {
   onlyIncludeMapped?: boolean;
   excludeColumns?: string[];
   excludeRowsWhere?: ExcludeRowCondition[];
+  includeRowsWhere?: IncludeRowCondition[];
   splitColumns?: SplitColumnConfig[];
   columnMapping?: Record<string, string>;
   imageColumns?: string | string[];

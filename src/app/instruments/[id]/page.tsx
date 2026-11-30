@@ -3,7 +3,9 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { ChevronRight, ArrowRight, FileText, Microscope, Building2, ShieldCheck, MapPin } from 'lucide-react';
 import TechImage from '@/components/ui/TechImage';
-import { CDN_HOST, getImageUrl, getSafeUrl } from '@/lib/utils';
+import { getImageUrl, getSafeUrl, serializeJsonLd } from '@/lib/utils';
+import { fetchDataset, fetchInstrumentBundle } from '@/lib/dataFetcher';
+import { InstitutionRepository } from '@/repositories/InstitutionRepository';
 import { Instrument } from '@/types/instrument';
 import { toInstrumentViewModel } from '@/domain/instrument/mapper';
 import { toDriveEmbedUrl } from '@/lib/mapper';
@@ -15,8 +17,6 @@ import SmartBack from '@/components/ui/SmartBack';
 import { precisionSearch, buildSearchIndex } from '@/lib/searchEngine';
 import NativeShareButton from '@/components/ui/NativeShareButton';
 import QRCodeLabel from '@/components/ui/QRCodeLabel';
-const GOOGLE_FORM_URL =
-  'https://docs.google.com/forms/';
 
 // ── Helpers ───────────────────────────────────────────────────
 
@@ -35,11 +35,13 @@ function clean(val: string | undefined | null): string {
 
 // ── Meta ──────────────────────────────────────────────────────
 
+export const dynamicParams = true;
+
 export async function generateStaticParams() {
-  const res = await fetch(`${CDN_HOST}/instrument.json`);
-  const data = await res.json();
-  const instruments: Instrument[] = data.main_data || [];
-  return instruments.map(t => ({ id: t.provider_key || t.id || '' }));
+  const instruments = await fetchDataset('instruments');
+  return instruments
+    .map(t => ({ id: t.provider_key || t.id || '' }))
+    .filter(param => param.id !== '');
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -68,9 +70,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   };
 }
 
-import { fetchInstrumentBundle } from '@/lib/dataFetcher';
-import { InstitutionRepository } from '@/repositories/InstitutionRepository';
-
 export default async function TechnologyDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   
@@ -92,8 +91,24 @@ export default async function TechnologyDetailPage({ params }: { params: Promise
   // Create a sector slug based on the district for routing, same as the mapper
   const sectorSlug = vm.location.district ? vm.location.district.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'general';
 
-  const rawBookingLink = clean(rawTech.website_booking_link) || clean(rawTech.website_booking_link_fallback) || GOOGLE_FORM_URL;
-  const finalBookingLink = getSafeUrl(rawBookingLink);
+  // 4-step graceful CTA cascade: booking link -> fallback/institution website -> email -> phone -> null
+  const primaryBookingHref = getSafeUrl(clean(rawTech.website_booking_link));
+  const rawFallbackHref = getSafeUrl(clean(rawTech.website_booking_link_fallback));
+  const instWebsiteHref = getSafeUrl(clean(vm.contact.website));
+  const fallbackWebsiteHref = rawFallbackHref !== '#' ? rawFallbackHref : instWebsiteHref;
+  const cleanEmail = clean(vm.contact.email);
+  const cleanPhone = clean(vm.contact.phone);
+
+  const primaryCta: { href: string; label: string; isExternal: boolean } | null =
+    primaryBookingHref !== '#'
+      ? { href: primaryBookingHref, label: 'Booking link', isExternal: true }
+      : fallbackWebsiteHref !== '#'
+      ? { href: fallbackWebsiteHref, label: 'Visit Website', isExternal: true }
+      : cleanEmail
+      ? { href: `mailto:${cleanEmail}`, label: 'Contact Institution', isExternal: false }
+      : cleanPhone
+      ? { href: `tel:${cleanPhone}`, label: 'Call Facility', isExternal: false }
+      : null;
 
   const displayImage = vm.media.thumbnail;
   
@@ -132,7 +147,7 @@ export default async function TechnologyDetailPage({ params }: { params: Promise
     <div className="min-h-screen bg-white text-gray-900 font-sans">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       {/* ── MOBILE STICKY BOTTOM CTA ───────────────────────── */}
@@ -143,17 +158,19 @@ export default async function TechnologyDetailPage({ params }: { params: Promise
             text={`Check out ${vm.displayTitle} at ${vm.institution} on RINK Kerala`} 
             url={canonicalUrl} 
             variant="outline"
-            className="flex-none w-[35%] py-3.5 rounded-xl border-slate-200 shadow-sm"
+            className={primaryCta ? "flex-none w-[35%] py-3.5 rounded-xl border-slate-200 shadow-sm" : "flex-1 w-full py-3.5 rounded-xl border-slate-200 shadow-sm"}
           />
-          <a
-            href={finalBookingLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0A2164] text-white font-semibold text-sm shadow-md active:scale-[0.98] transition-all"
-          >
-            <FileText className="w-4 h-4" />
-            <span>Booking link</span>
-          </a>
+          {primaryCta && (
+            <a
+              href={primaryCta.href}
+              target={primaryCta.isExternal ? '_blank' : undefined}
+              rel={primaryCta.isExternal ? 'noopener noreferrer' : undefined}
+              className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0A2164] text-white font-semibold text-sm shadow-md active:scale-[0.98] transition-all"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{primaryCta.label}</span>
+            </a>
+          )}
         </div>
       </div>
 
@@ -400,15 +417,21 @@ export default async function TechnologyDetailPage({ params }: { params: Promise
 
 
 
-                      <a
-                        href={finalBookingLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-[#F5B400] hover:bg-yellow-400 text-slate-900 font-bold text-sm transition-all duration-200 hover:shadow-lg hover:shadow-yellow-500/20 hover:-translate-y-0.5"
-                      >
-                        <FileText className="w-4 h-4 flex-shrink-0" />
-                        Booking link
-                      </a>
+                      {primaryCta ? (
+                        <a
+                          href={primaryCta.href}
+                          target={primaryCta.isExternal ? '_blank' : undefined}
+                          rel={primaryCta.isExternal ? 'noopener noreferrer' : undefined}
+                          className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-[#F5B400] hover:bg-yellow-400 text-slate-900 font-bold text-sm transition-all duration-200 hover:shadow-lg hover:shadow-yellow-500/20 hover:-translate-y-0.5"
+                        >
+                          <FileText className="w-4 h-4 flex-shrink-0" />
+                          {primaryCta.label}
+                        </a>
+                      ) : (
+                        <div className="text-xs font-medium text-blue-100/90 bg-white/10 rounded-lg px-3 py-2.5 text-center border border-white/15">
+                          See institution contact details to enquire
+                        </div>
+                      )}
                     </div>
                     
                     <div className="p-5 border-t border-slate-100 bg-slate-50/50 flex flex-col items-center">

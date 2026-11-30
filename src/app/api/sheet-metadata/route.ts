@@ -5,8 +5,12 @@ export async function GET(request: Request) {
   const spreadsheetId = searchParams.get('spreadsheetId');
   const gid = searchParams.get('gid');
 
-  if (!spreadsheetId) {
-    return NextResponse.json({ error: 'Missing spreadsheetId' }, { status: 400 });
+  if (!spreadsheetId || !/^[a-zA-Z0-9_-]+$/.test(spreadsheetId)) {
+    return NextResponse.json({ error: 'Invalid or missing spreadsheetId' }, { status: 400 });
+  }
+
+  if (gid !== null && gid !== '' && !/^\d+$/.test(gid)) {
+    return NextResponse.json({ error: 'Invalid gid' }, { status: 400 });
   }
 
   try {
